@@ -1,0 +1,1481 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>DeepReader · A股深度研报阅读器</title>
+    <meta name="description" content="A股企业深度研究报告在线阅读器，支持智能搜索、Mermaid图表渲染、LaTeX公式显示">
+
+    <!-- Google Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+
+    <!-- Markdown 渲染库 -->
+    <script src="https://cdn.jsdelivr.net/npm/markdown-it@14.0.0/dist/markdown-it.min.js"></script>
+
+    <!-- 代码高亮库 -->
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/highlight.js@11.9.0/styles/atom-one-dark.min.css">
+    <script src="https://cdn.jsdelivr.net/npm/highlight.js@11.9.0/es/highlight.min.js"></script>
+
+    <!-- Mermaid 图表渲染 -->
+    <script src="https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.min.js"></script>
+
+    <!-- KaTeX 数学公式渲染 -->
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css">
+    <script src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/contrib/auto-render.min.js"></script>
+
+    <!-- Vue.js -->
+    <script src="https://cdn.jsdelivr.net/npm/vue@3.4.15/dist/vue.global.prod.js"></script>
+
+    <style>
+        /* ========== CSS Variables ========== */
+        :root {
+            --color-bg: #0f0f14;
+            --color-surface: #16161d;
+            --color-surface-2: #1c1c26;
+            --color-surface-3: #22222e;
+            --color-border: #2a2a38;
+            --color-border-light: #33334a;
+            --color-text: #e8e8f0;
+            --color-text-secondary: #9898b0;
+            --color-text-muted: #6868a0;
+            --color-accent: #6c5ce7;
+            --color-accent-light: #a29bfe;
+            --color-accent-dim: rgba(108, 92, 231, 0.12);
+            --color-success: #00cec9;
+            --color-warning: #fdcb6e;
+            --color-danger: #ff6b6b;
+            --sidebar-width: 320px;
+            --reports-width: 260px;
+            --header-height: 56px;
+            --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", sans-serif;
+            --font-mono: "SF Mono", "Fira Code", Consolas, monospace;
+            --radius-sm: 6px;
+            --radius-md: 10px;
+            --radius-lg: 14px;
+            --transition-fast: 120ms ease;
+            --transition-normal: 200ms ease;
+            --shadow-glow: 0 0 20px rgba(108, 92, 231, 0.15);
+        }
+
+        /* ========== Reset & Base ========== */
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: var(--font-sans);
+            font-size: 14px;
+            line-height: 1.5;
+            color: var(--color-text);
+            background: var(--color-bg);
+            -webkit-font-smoothing: antialiased;
+            -moz-osx-font-smoothing: grayscale;
+            overflow: hidden;
+            height: 100vh;
+        }
+
+        /* ========== App Layout ========== */
+        #app {
+            display: flex;
+            height: 100vh;
+            overflow: hidden;
+        }
+
+        /* ========== Sidebar (左侧面板) ========== */
+        .sidebar {
+            width: var(--sidebar-width);
+            min-width: var(--sidebar-width);
+            background: var(--color-surface);
+            border-right: 1px solid var(--color-border);
+            display: flex;
+            flex-direction: column;
+            height: 100vh;
+            z-index: 10;
+        }
+
+        .sidebar-header {
+            padding: 18px 20px 12px;
+            border-bottom: 1px solid var(--color-border);
+            flex-shrink: 0;
+        }
+
+        .logo-area {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            margin-bottom: 14px;
+        }
+
+        .logo-icon {
+            width: 36px;
+            height: 36px;
+            background: linear-gradient(135deg, var(--color-accent), #a29bfe);
+            border-radius: var(--radius-md);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 18px;
+            box-shadow: var(--shadow-glow);
+        }
+
+        .logo-text {
+            display: flex;
+            flex-direction: column;
+        }
+
+        .logo-title {
+            font-size: 16px;
+            font-weight: 700;
+            letter-spacing: -0.02em;
+            background: linear-gradient(135deg, var(--color-accent-light), var(--color-success));
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+        }
+
+        .logo-subtitle {
+            font-size: 11px;
+            color: var(--color-text-muted);
+            letter-spacing: 0.02em;
+        }
+
+        /* ========== Search ========== */
+        .search-wrapper {
+            position: relative;
+        }
+
+        .search-input {
+            width: 100%;
+            height: 40px;
+            padding: 0 14px 0 38px;
+            background: var(--color-surface-2);
+            border: 1px solid var(--color-border);
+            border-radius: var(--radius-md);
+            color: var(--color-text);
+            font-size: 13px;
+            font-family: var(--font-sans);
+            outline: none;
+            transition: all var(--transition-fast);
+        }
+
+        .search-input::placeholder {
+            color: var(--color-text-muted);
+        }
+
+        .search-input:focus {
+            border-color: var(--color-accent);
+            box-shadow: 0 0 0 3px var(--color-accent-dim);
+        }
+
+        .search-icon {
+            position: absolute;
+            left: 12px;
+            top: 50%;
+            transform: translateY(-50%);
+            color: var(--color-text-muted);
+            font-size: 14px;
+            pointer-events: none;
+        }
+
+        .search-stats {
+            font-size: 11px;
+            color: var(--color-text-muted);
+            margin-top: 8px;
+            display: flex;
+            justify-content: space-between;
+        }
+
+        /* ========== Company List ========== */
+        .company-list {
+            flex: 1;
+            overflow-y: auto;
+            padding: 8px;
+        }
+
+        .company-list::-webkit-scrollbar {
+            width: 6px;
+        }
+
+        .company-list::-webkit-scrollbar-thumb {
+            background: var(--color-border);
+            border-radius: 3px;
+        }
+
+        .company-list::-webkit-scrollbar-thumb:hover {
+            background: var(--color-border-light);
+        }
+
+        .company-item {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            padding: 10px 12px;
+            border-radius: var(--radius-sm);
+            cursor: pointer;
+            transition: all var(--transition-fast);
+            margin-bottom: 2px;
+        }
+
+        .company-item:hover {
+            background: var(--color-surface-2);
+        }
+
+        .company-item.active {
+            background: var(--color-accent-dim);
+            border: 1px solid rgba(108, 92, 231, 0.2);
+        }
+
+        .company-code {
+            font-family: var(--font-mono);
+            font-size: 11px;
+            color: var(--color-accent-light);
+            background: var(--color-accent-dim);
+            padding: 2px 8px;
+            border-radius: 4px;
+            min-width: 54px;
+            text-align: center;
+            flex-shrink: 0;
+        }
+
+        .company-name {
+            font-size: 13px;
+            font-weight: 500;
+            color: var(--color-text);
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+
+        .company-reports-count {
+            margin-left: auto;
+            font-size: 10px;
+            color: var(--color-text-muted);
+            background: var(--color-surface-3);
+            padding: 2px 6px;
+            border-radius: 10px;
+            flex-shrink: 0;
+        }
+
+        .list-empty {
+            text-align: center;
+            padding: 40px 20px;
+            color: var(--color-text-muted);
+        }
+
+        .list-empty-icon {
+            font-size: 32px;
+            margin-bottom: 12px;
+            opacity: 0.5;
+        }
+
+        .list-empty h3 {
+            font-size: 14px;
+            font-weight: 500;
+            margin-bottom: 6px;
+            color: var(--color-text-secondary);
+        }
+
+        .list-empty p {
+            font-size: 12px;
+        }
+
+        /* ========== Reports Panel (中间面板) ========== */
+        .reports-panel {
+            width: var(--reports-width);
+            min-width: var(--reports-width);
+            background: var(--color-surface-2);
+            border-right: 1px solid var(--color-border);
+            display: flex;
+            flex-direction: column;
+        }
+
+        .reports-header {
+            padding: 16px 16px 12px;
+            border-bottom: 1px solid var(--color-border);
+            flex-shrink: 0;
+        }
+
+        .reports-company-name {
+            font-size: 15px;
+            font-weight: 600;
+            color: var(--color-text);
+            margin-bottom: 4px;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .reports-company-code {
+            font-family: var(--font-mono);
+            font-size: 12px;
+            color: var(--color-accent-light);
+        }
+
+        .reports-list {
+            flex: 1;
+            overflow-y: auto;
+            padding: 8px;
+        }
+
+        .report-item {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            padding: 10px 12px;
+            border-radius: var(--radius-sm);
+            cursor: pointer;
+            transition: all var(--transition-fast);
+            margin-bottom: 4px;
+        }
+
+        .report-item:hover {
+            background: var(--color-surface-3);
+        }
+
+        .report-item.active {
+            background: var(--color-accent-dim);
+            border: 1px solid rgba(108, 92, 231, 0.25);
+        }
+
+        .report-icon {
+            font-size: 16px;
+            flex-shrink: 0;
+        }
+
+        .report-name {
+            font-size: 13px;
+            font-weight: 500;
+            color: var(--color-text);
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+
+        .reports-empty {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            height: 100%;
+            color: var(--color-text-muted);
+            text-align: center;
+            padding: 20px;
+        }
+
+        .reports-empty-icon {
+            font-size: 36px;
+            margin-bottom: 12px;
+            opacity: 0.4;
+        }
+
+        .reports-empty h3 {
+            font-size: 14px;
+            font-weight: 500;
+            color: var(--color-text-secondary);
+            margin-bottom: 6px;
+        }
+
+        .reports-empty p {
+            font-size: 12px;
+        }
+
+        /* ========== Reader Panel (右侧阅读区) ========== */
+        .reader-panel {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+            background: var(--color-bg);
+        }
+
+        .reader-toolbar {
+            display: flex;
+            flex-direction: column;
+            background: var(--color-surface);
+            border-bottom: 1px solid var(--color-border);
+            flex-shrink: 0;
+        }
+
+        .toolbar-top {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 10px 24px;
+            min-height: 44px;
+        }
+
+        .toolbar-bottom {
+            display: flex;
+            align-items: center;
+            padding: 4px 24px 10px;
+            gap: 6px;
+            overflow-x: auto;
+            scrollbar-width: none;
+        }
+
+        .toolbar-bottom::-webkit-scrollbar {
+            display: none;
+        }
+
+        .toolbar-left {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+
+        .toolbar-breadcrumb {
+            font-size: 13px;
+            color: var(--color-text-secondary);
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .toolbar-breadcrumb .sep {
+            color: var(--color-text-muted);
+            font-size: 10px;
+        }
+
+        .toolbar-breadcrumb .current {
+            color: var(--color-text);
+            font-weight: 500;
+        }
+
+        .toolbar-right {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+
+        /* ========== Style Selector ========== */
+        .style-selector {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .style-label {
+            font-size: 11px;
+            color: var(--color-text-muted);
+            text-transform: uppercase;
+            letter-spacing: 0.04em;
+            flex-shrink: 0;
+        }
+
+        .style-chips {
+            display: flex;
+            gap: 4px;
+            overflow-x: auto;
+            scrollbar-width: none;
+        }
+
+        .style-chips::-webkit-scrollbar {
+            display: none;
+        }
+
+        .style-chip {
+            padding: 5px 12px;
+            background: var(--color-surface-2);
+            border: 1px solid var(--color-border);
+            border-radius: 20px;
+            cursor: pointer;
+            font-size: 12px;
+            color: var(--color-text-secondary);
+            white-space: nowrap;
+            transition: all var(--transition-fast);
+            flex-shrink: 0;
+        }
+
+        .style-chip:hover {
+            border-color: var(--color-accent);
+            color: var(--color-accent-light);
+        }
+
+        .style-chip.active {
+            background: var(--color-accent);
+            border-color: var(--color-accent);
+            color: #fff;
+            font-weight: 500;
+            box-shadow: 0 2px 8px rgba(108, 92, 231, 0.3);
+        }
+
+        /* ========== Font Size Controls ========== */
+        .font-controls {
+            display: flex;
+            align-items: center;
+            gap: 4px;
+        }
+
+        .font-btn {
+            width: 28px;
+            height: 28px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            background: var(--color-surface-2);
+            border: 1px solid var(--color-border);
+            border-radius: var(--radius-sm);
+            cursor: pointer;
+            color: var(--color-text-secondary);
+            font-size: 14px;
+            transition: all var(--transition-fast);
+        }
+
+        .font-btn:hover {
+            border-color: var(--color-accent);
+            color: var(--color-accent-light);
+        }
+
+        .font-size-display {
+            font-size: 11px;
+            color: var(--color-text-muted);
+            font-family: var(--font-mono);
+            min-width: 32px;
+            text-align: center;
+        }
+
+        /* ========== Reader Content ========== */
+        .reader-content {
+            flex: 1;
+            overflow-y: auto;
+            overflow-x: hidden;
+            background: #f0f1f5;
+        }
+
+        .reader-content::-webkit-scrollbar {
+            width: 8px;
+        }
+
+        .reader-content::-webkit-scrollbar-thumb {
+            background: var(--color-border);
+            border-radius: 4px;
+        }
+
+        .reader-content::-webkit-scrollbar-thumb:hover {
+            background: var(--color-border-light);
+        }
+
+        .reader-container {
+            transition: font-size 200ms ease;
+            min-height: 100%;
+            box-shadow: 0 0 40px rgba(0, 0, 0, 0.06);
+        }
+
+        /* ========== Reader Welcome ========== */
+        .reader-welcome {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            height: 100%;
+            text-align: center;
+            padding: 40px;
+            animation: fadeInUp 600ms ease;
+        }
+
+        @keyframes fadeInUp {
+            from {
+                opacity: 0;
+                transform: translateY(20px);
+            }
+
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+
+        .welcome-icon {
+            font-size: 56px;
+            margin-bottom: 20px;
+            animation: pulse 3s infinite;
+        }
+
+        @keyframes pulse {
+
+            0%,
+            100% {
+                transform: scale(1);
+            }
+
+            50% {
+                transform: scale(1.08);
+            }
+        }
+
+        .welcome-title {
+            font-size: 28px;
+            font-weight: 700;
+            background: linear-gradient(135deg, var(--color-accent-light), var(--color-success));
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+            margin-bottom: 10px;
+        }
+
+        .welcome-desc {
+            font-size: 15px;
+            color: var(--color-text-secondary);
+            max-width: 440px;
+            line-height: 1.7;
+            margin-bottom: 32px;
+        }
+
+        .welcome-features {
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            gap: 16px;
+            max-width: 540px;
+        }
+
+        .welcome-feature {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            padding: 14px 16px;
+            background: var(--color-surface);
+            border: 1px solid var(--color-border);
+            border-radius: var(--radius-md);
+            transition: all var(--transition-normal);
+        }
+
+        .welcome-feature:hover {
+            border-color: var(--color-accent);
+            transform: translateY(-2px);
+            box-shadow: var(--shadow-glow);
+        }
+
+        .welcome-feature-icon {
+            font-size: 22px;
+        }
+
+        .welcome-feature-text {
+            text-align: left;
+        }
+
+        .welcome-feature-title {
+            font-size: 13px;
+            font-weight: 600;
+            color: var(--color-text);
+            margin-bottom: 2px;
+        }
+
+        .welcome-feature-desc {
+            font-size: 11px;
+            color: var(--color-text-muted);
+        }
+
+        /* ========== Loading ========== */
+        .loading-state {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            height: 100%;
+            gap: 16px;
+        }
+
+        .loading-spinner {
+            width: 32px;
+            height: 32px;
+            border: 3px solid var(--color-border);
+            border-top-color: var(--color-accent);
+            border-radius: 50%;
+            animation: spin 0.8s linear infinite;
+        }
+
+        @keyframes spin {
+            to {
+                transform: rotate(360deg);
+            }
+        }
+
+        .loading-text {
+            font-size: 13px;
+            color: var(--color-text-secondary);
+        }
+
+        /* ========== Mermaid Error Log ========== */
+        .mermaid-log-btn {
+            position: fixed;
+            bottom: 20px;
+            right: 20px;
+            width: 44px;
+            height: 44px;
+            background: var(--color-surface);
+            border: 1px solid var(--color-border);
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            font-size: 18px;
+            transition: all var(--transition-normal);
+            z-index: 100;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+        }
+
+        .mermaid-log-btn:hover {
+            background: var(--color-accent);
+            border-color: var(--color-accent);
+            box-shadow: var(--shadow-glow);
+        }
+
+        .mermaid-log-badge {
+            position: absolute;
+            top: -4px;
+            right: -4px;
+            min-width: 18px;
+            height: 18px;
+            background: var(--color-danger);
+            color: #fff;
+            font-size: 10px;
+            font-weight: 700;
+            border-radius: 10px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 0 4px;
+        }
+
+        /* ========== Log Modal ========== */
+        .modal-overlay {
+            position: fixed;
+            inset: 0;
+            background: rgba(0, 0, 0, 0.6);
+            backdrop-filter: blur(4px);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            z-index: 1000;
+            animation: fadeIn 200ms ease;
+        }
+
+        @keyframes fadeIn {
+            from {
+                opacity: 0;
+            }
+
+            to {
+                opacity: 1;
+            }
+        }
+
+        .modal-content {
+            background: var(--color-surface);
+            border: 1px solid var(--color-border);
+            border-radius: var(--radius-lg);
+            width: 680px;
+            max-width: 90vw;
+            max-height: 80vh;
+            display: flex;
+            flex-direction: column;
+            box-shadow: 0 16px 48px rgba(0, 0, 0, 0.4);
+            animation: slideUp 300ms ease;
+        }
+
+        @keyframes slideUp {
+            from {
+                transform: translateY(20px);
+                opacity: 0;
+            }
+
+            to {
+                transform: translateY(0);
+                opacity: 1;
+            }
+        }
+
+        .modal-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 16px 20px;
+            border-bottom: 1px solid var(--color-border);
+        }
+
+        .modal-title {
+            font-size: 15px;
+            font-weight: 600;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .modal-actions {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .modal-action-btn {
+            background: var(--color-surface-2);
+            border: 1px solid var(--color-border);
+            border-radius: var(--radius-sm);
+            cursor: pointer;
+            color: var(--color-text-secondary);
+            font-size: 13px;
+            padding: 4px 12px;
+            transition: all var(--transition-fast);
+            height: 28px;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .modal-action-btn:hover {
+            border-color: var(--color-accent);
+            color: var(--color-accent-light);
+            background: var(--color-surface-3);
+        }
+
+        .modal-close {
+            width: 28px;
+            height: 28px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            background: var(--color-surface-2);
+            border: 1px solid var(--color-border);
+            border-radius: var(--radius-sm);
+            cursor: pointer;
+            color: var(--color-text-secondary);
+            font-size: 16px;
+            transition: all var(--transition-fast);
+        }
+
+        .modal-close:hover {
+            background: var(--color-danger);
+            border-color: var(--color-danger);
+            color: #fff;
+        }
+
+        .modal-body {
+            flex: 1;
+            overflow-y: auto;
+            padding: 16px 20px;
+        }
+
+        .log-item {
+            padding: 12px;
+            background: var(--color-surface-2);
+            border: 1px solid var(--color-border);
+            border-radius: var(--radius-sm);
+            margin-bottom: 8px;
+        }
+
+        .log-item-header {
+            display: flex;
+            justify-content: space-between;
+            margin-bottom: 6px;
+            font-size: 12px;
+        }
+
+        .log-item-source {
+            color: var(--color-accent-light);
+            font-weight: 500;
+        }
+
+        .log-item-time {
+            color: var(--color-text-muted);
+            font-family: var(--font-mono);
+            font-size: 11px;
+        }
+
+        .log-item-error {
+            font-size: 12px;
+            color: var(--color-danger);
+            font-family: var(--font-mono);
+            line-height: 1.5;
+            white-space: pre-wrap;
+            word-break: break-all;
+        }
+
+        .log-item-code-wrapper {
+            position: relative;
+            margin-top: 8px;
+        }
+
+        .log-item-code {
+            padding: 24px 8px 8px;
+            background: var(--color-surface-3);
+            border-radius: 4px;
+            font-size: 11px;
+            font-family: var(--font-mono);
+            color: var(--color-text-muted);
+            max-height: 120px;
+            overflow-y: auto;
+            white-space: pre-wrap;
+            word-break: break-all;
+        }
+
+        .log-item-copy-btn {
+            position: absolute;
+            top: 4px;
+            right: 4px;
+            background: transparent;
+            border: none;
+            color: var(--color-text-muted);
+            cursor: pointer;
+            font-size: 12px;
+            padding: 2px 4px;
+            border-radius: 4px;
+            transition: all 0.2s;
+        }
+
+        .log-item-copy-btn:hover {
+            background: var(--color-surface-2);
+            color: var(--color-text);
+        }
+
+        .log-empty {
+            text-align: center;
+            padding: 40px;
+            color: var(--color-text-muted);
+        }
+
+        .log-empty-icon {
+            font-size: 28px;
+            margin-bottom: 10px;
+            opacity: 0.5;
+        }
+
+        /* ========== 预览中的 Mermaid 样式 ========== */
+        .mermaid-container {
+            margin: 20px 0;
+            padding: 16px;
+            background: #fff;
+            border-radius: 8px;
+            overflow-x: auto;
+            text-align: center;
+        }
+
+        .mermaid-error {
+            margin: 16px 0;
+            padding: 12px 16px;
+            background: rgba(255, 107, 107, 0.1);
+            border: 1px solid rgba(255, 107, 107, 0.3);
+            border-radius: 8px;
+            color: var(--color-danger);
+            font-size: 13px;
+        }
+
+        .mermaid-error-title {
+            font-weight: 600;
+            margin-bottom: 4px;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .mermaid-error-msg {
+            font-family: var(--font-mono);
+            font-size: 12px;
+            color: rgba(255, 107, 107, 0.8);
+        }
+
+        /* ========== Mermaid 可点击提示 ========== */
+        .mermaid-container {
+            cursor: zoom-in;
+            position: relative;
+            transition: box-shadow var(--transition-normal);
+        }
+
+        .mermaid-container:hover {
+            box-shadow: 0 4px 20px rgba(108, 92, 231, 0.15);
+        }
+
+        .mermaid-container::after {
+            content: '🔍 点击全屏预览';
+            position: absolute;
+            top: 8px;
+            right: 10px;
+            font-size: 11px;
+            color: rgba(108, 92, 231, 0.6);
+            background: rgba(255, 255, 255, 0.85);
+            padding: 2px 8px;
+            border-radius: 4px;
+            opacity: 0;
+            transition: opacity var(--transition-fast);
+            pointer-events: none;
+        }
+
+        .mermaid-container:hover::after {
+            opacity: 1;
+        }
+
+        /* ========== Mermaid 全屏预览弹窗 ========== */
+        .mermaid-fullscreen-overlay {
+            position: fixed;
+            inset: 0;
+            background: rgba(0, 0, 0, 0.85);
+            backdrop-filter: blur(8px);
+            display: flex;
+            flex-direction: column;
+            z-index: 2000;
+            animation: fadeIn 200ms ease;
+        }
+
+        .mermaid-fullscreen-toolbar {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 12px 20px;
+            background: rgba(22, 22, 29, 0.95);
+            border-bottom: 1px solid var(--color-border);
+            flex-shrink: 0;
+        }
+
+        .mermaid-fullscreen-title {
+            font-size: 14px;
+            font-weight: 500;
+            color: var(--color-text);
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .mermaid-fullscreen-controls {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .mermaid-ctrl-btn {
+            width: 34px;
+            height: 34px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            background: var(--color-surface-2);
+            border: 1px solid var(--color-border);
+            border-radius: var(--radius-sm);
+            cursor: pointer;
+            color: var(--color-text-secondary);
+            font-size: 16px;
+            transition: all var(--transition-fast);
+        }
+
+        .mermaid-ctrl-btn:hover {
+            border-color: var(--color-accent);
+            color: var(--color-accent-light);
+            background: var(--color-surface-3);
+        }
+
+        .mermaid-ctrl-btn.close-btn:hover {
+            background: var(--color-danger);
+            border-color: var(--color-danger);
+            color: #fff;
+        }
+
+        .mermaid-zoom-display {
+            font-size: 12px;
+            font-family: var(--font-mono);
+            color: var(--color-text-muted);
+            min-width: 48px;
+            text-align: center;
+            padding: 0 6px;
+        }
+
+        .mermaid-ctrl-separator {
+            width: 1px;
+            height: 20px;
+            background: var(--color-border);
+            margin: 0 4px;
+        }
+
+        .mermaid-fullscreen-viewport {
+            flex: 1;
+            overflow: hidden;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: grab;
+            position: relative;
+        }
+
+        .mermaid-fullscreen-viewport.dragging {
+            cursor: grabbing;
+        }
+
+        .mermaid-fullscreen-content {
+            transform-origin: center center;
+            transition: transform 200ms ease;
+            padding: 40px;
+            background: #fff;
+            border-radius: var(--radius-lg);
+            box-shadow: 0 8px 40px rgba(0, 0, 0, 0.3);
+            max-width: 95vw;
+            max-height: 90vh;
+            overflow: visible;
+        }
+
+        .mermaid-fullscreen-content.no-transition {
+            transition: none;
+        }
+
+        .mermaid-fullscreen-content svg {
+            max-width: 100%;
+            height: auto;
+        }
+
+        .mermaid-fullscreen-hint {
+            position: absolute;
+            bottom: 16px;
+            left: 50%;
+            transform: translateX(-50%);
+            font-size: 12px;
+            color: rgba(255, 255, 255, 0.35);
+            pointer-events: none;
+        }
+
+        /* ========== KaTeX 覆盖 ========== */
+        .katex-display {
+            margin: 16px 0 !important;
+            overflow-x: auto;
+            overflow-y: hidden;
+        }
+
+        /* ========== Toast ========== */
+        .toast-container {
+            position: fixed;
+            bottom: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            z-index: 2000;
+        }
+
+        .toast {
+            padding: 10px 20px;
+            background: var(--color-surface);
+            border: 1px solid var(--color-border);
+            border-radius: var(--radius-md);
+            color: var(--color-text);
+            font-size: 13px;
+            box-shadow: 0 8px 24px rgba(0, 0, 0, 0.3);
+            animation: toastIn 300ms ease;
+        }
+
+        .toast.success {
+            border-color: var(--color-success);
+        }
+
+        .toast.error {
+            border-color: var(--color-danger);
+        }
+
+        @keyframes toastIn {
+            from {
+                transform: translateY(20px);
+                opacity: 0;
+            }
+
+            to {
+                transform: translateY(0);
+                opacity: 1;
+            }
+        }
+
+        /* ========== 滚动条统一 ========== */
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+
+        ::-webkit-scrollbar-track {
+            background: transparent;
+        }
+
+        ::-webkit-scrollbar-thumb {
+            background: var(--color-border);
+            border-radius: 3px;
+        }
+
+        ::-webkit-scrollbar-thumb:hover {
+            background: var(--color-border-light);
+        }
+
+        /* ========== 响应式 ========== */
+        @media (max-width: 1200px) {
+            :root {
+                --sidebar-width: 280px;
+                --reports-width: 220px;
+            }
+        }
+
+        @media (max-width: 900px) {
+            .reports-panel {
+                display: none;
+            }
+
+            :root {
+                --sidebar-width: 260px;
+            }
+        }
+
+        @media (max-width: 600px) {
+            .sidebar {
+                position: fixed;
+                left: 0;
+                top: 0;
+                bottom: 0;
+                z-index: 100;
+                transform: translateX(-100%);
+                transition: transform 300ms ease;
+            }
+
+            .sidebar.open {
+                transform: translateX(0);
+            }
+
+            .reader-panel {
+                width: 100%;
+            }
+
+            .style-selector {
+                display: none;
+            }
+        }
+
+        /* === Markdown 内容中的代码块主题 === */
+        .reader-container pre code {
+            background: transparent !important;
+            padding: 0 !important;
+            border: none !important;
+        }
+    </style>
+</head>
+
+<body>
+
+    <div id="app">
+        <!-- 左侧：搜索 + 企业列表 -->
+        <aside class="sidebar" :class="{ open: sidebarOpen }">
+            <div class="sidebar-header">
+                <div class="logo-area">
+                    <div class="logo-icon">📖</div>
+                    <div class="logo-text">
+                        <div class="logo-title">DeepReader</div>
+                        <div class="logo-subtitle">A股深度研报阅读器</div>
+                    </div>
+                </div>
+                <div class="search-wrapper">
+                    <span class="search-icon">🔍</span>
+                    <input class="search-input" type="text" v-model="searchQuery" @input="handleSearch"
+                        placeholder="搜索代码/名称/拼音..." id="search-input">
+                </div>
+                <div class="search-stats">
+                    <span>{{ filteredCompanies.length }} / {{ totalCompanies }} 家企业</span>
+                    <span v-if="searchQuery">按 ESC 清除</span>
+                </div>
+            </div>
+            <div class="company-list">
+                <div class="company-item" v-for="c in filteredCompanies" :key="c.code + c.dir"
+                    :class="{ active: selectedCompany && selectedCompany.dir === c.dir }" @click="selectCompany(c)">
+                    <span class="company-code">{{ c.code }}</span>
+                    <span class="company-name">{{ c.name }}</span>
+                    <span class="company-reports-count">{{ c.reports.length }}篇</span>
+                </div>
+                <div class="list-empty" v-if="filteredCompanies.length === 0">
+                    <div class="list-empty-icon">🔍</div>
+                    <h3>未找到匹配企业</h3>
+                    <p>试试其他关键词、代码或拼音</p>
+                </div>
+            </div>
+        </aside>
+
+        <!-- 中间：报告列表 -->
+        <section class="reports-panel" v-if="selectedCompany">
+            <div class="reports-header">
+                <div class="reports-company-name">
+                    {{ selectedCompany.name }}
+                    <span class="reports-company-code">{{ selectedCompany.code }}</span>
+                </div>
+            </div>
+            <div class="reports-list">
+                <div class="report-item" v-for="report in selectedCompany.reports" :key="report"
+                    :class="{ active: selectedReport === report }" @click="loadReport(report)">
+                    <span class="report-icon">{{ getReportIcon(report) }}</span>
+                    <span class="report-name">{{ getReportDisplayName(report) }}</span>
+                </div>
+            </div>
+        </section>
+
+        <section class="reports-panel" v-else>
+            <div class="reports-empty">
+                <div class="reports-empty-icon">📋</div>
+                <h3>选择企业</h3>
+                <p>从左侧列表选择企业后<br>这里将显示该企业的所有报告</p>
+            </div>
+        </section>
+
+        <!-- 右侧：阅读区 -->
+        <main class="reader-panel">
+            <div class="reader-toolbar">
+                <div class="toolbar-top">
+                    <div class="toolbar-left">
+                        <div class="toolbar-breadcrumb" v-if="selectedCompany">
+                            <span>{{ selectedCompany.name }}</span>
+                            <span class="sep">›</span>
+                            <span class="current" v-if="selectedReport">{{ getReportDisplayName(selectedReport)
+                                }}</span>
+                            <span v-else class="current" style="color: var(--color-text-muted);">选择报告</span>
+                        </div>
+                        <span v-else style="font-size: 13px; color: var(--color-text-muted);">欢迎使用 DeepReader</span>
+                    </div>
+                    <div class="toolbar-right">
+                        <div class="font-controls">
+                            <button class="font-btn" @click="changeFontSize(-1)" title="缩小字号">A-</button>
+                            <span class="font-size-display">{{ fontSize }}px</span>
+                            <button class="font-btn" @click="changeFontSize(1)" title="放大字号">A+</button>
+                        </div>
+                    </div>
+                </div>
+                <div class="toolbar-bottom" v-if="selectedReport">
+                    <span class="style-label">样式</span>
+                    <div class="style-chip" v-for="(style, key) in styles" :key="key"
+                        :class="{ active: activeStyle === key }" @click="setStyle(key)" :title="style.description">{{
+                        style.name }}</div>
+                </div>
+            </div>
+
+            <div class="reader-content" ref="readerContent">
+                <!-- 欢迎页 -->
+                <div class="reader-welcome" v-if="!selectedReport && !loading">
+                    <div class="welcome-icon">📖</div>
+                    <h1 class="welcome-title">DeepReader</h1>
+                    <p class="welcome-desc">
+                        一站式 A股深度研究报告阅读器，支持智能搜索、Mermaid 图表、LaTeX 公式渲染、多种阅读主题
+                    </p>
+                    <div class="welcome-features">
+                        <div class="welcome-feature">
+                            <span class="welcome-feature-icon">🔍</span>
+                            <div class="welcome-feature-text">
+                                <div class="welcome-feature-title">智能搜索</div>
+                                <div class="welcome-feature-desc">代码/名称/拼音模糊匹配</div>
+                            </div>
+                        </div>
+                        <div class="welcome-feature">
+                            <span class="welcome-feature-icon">📊</span>
+                            <div class="welcome-feature-text">
+                                <div class="welcome-feature-title">Mermaid 图表</div>
+                                <div class="welcome-feature-desc">完美渲染流程图/甘特图/时序图</div>
+                            </div>
+                        </div>
+                        <div class="welcome-feature">
+                            <span class="welcome-feature-icon">📐</span>
+                            <div class="welcome-feature-text">
+                                <div class="welcome-feature-title">LaTeX 公式</div>
+                                <div class="welcome-feature-desc">KaTeX 高性能数学公式渲染</div>
+                            </div>
+                        </div>
+                        <div class="welcome-feature">
+                            <span class="welcome-feature-icon">🎨</span>
+                            <div class="welcome-feature-text">
+                                <div class="welcome-feature-title">多种主题</div>
+                                <div class="welcome-feature-desc">8种精心设计的阅读样式</div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 加载中 -->
+                <div class="loading-state" v-if="loading">
+                    <div class="loading-spinner"></div>
+                    <div class="loading-text">正在加载报告...</div>
+                </div>
+
+                <!-- 渲染内容 -->
+                <div class="reader-container" ref="readerContainer" v-show="renderedHtml && !loading"
+                    v-html="renderedHtml" :style="containerStyle"></div>
+            </div>
+        </main>
+
+        <!-- Mermaid 日志按钮 -->
+        <div class="mermaid-log-btn" @click="showLogModal = true" v-if="mermaidErrors.length > 0"
+            title="查看 Mermaid 渲染日志">
+            ⚠️
+            <span class="mermaid-log-badge">{{ mermaidErrors.length }}</span>
+        </div>
+
+        <!-- 日志弹窗 -->
+        <div class="modal-overlay" v-if="showLogModal" @click.self="showLogModal = false">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <div class="modal-title">⚠️ Mermaid 渲染错误日志 ({{ mermaidErrors.length }})</div>
+                    <div class="modal-actions">
+                        <button class="modal-action-btn" @click="copyAllLogs" v-if="mermaidErrors.length > 0"
+                            title="复制所有错误日志">📋 复制全部</button>
+                        <button class="modal-close" @click="showLogModal = false">✕</button>
+                    </div>
+                </div>
+                <div class="modal-body">
+                    <div class="log-item" v-for="(log, i) in mermaidErrors" :key="i">
+                        <div class="log-item-header">
+                            <span class="log-item-source">{{ log.source }}</span>
+                            <span class="log-item-time">{{ log.time }}</span>
+                        </div>
+                        <div class="log-item-error">{{ log.error }}</div>
+                        <div class="log-item-code-wrapper" v-if="log.code">
+                            <button class="log-item-copy-btn" @click="copyLogCode(log.code)" title="复制代码">📋</button>
+                            <div class="log-item-code">{{ log.code }}</div>
+                        </div>
+                    </div>
+                    <div class="log-empty" v-if="mermaidErrors.length === 0">
+                        <div class="log-empty-icon">✅</div>
+                        <p>暂无 Mermaid 渲染错误</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Mermaid 全屏预览 -->
+        <div class="mermaid-fullscreen-overlay" v-if="mermaidFullscreen.show" @click.self="closeMermaidFullscreen">
+            <div class="mermaid-fullscreen-toolbar">
+                <div class="mermaid-fullscreen-title">
+                    📊 Mermaid 图表预览
+                </div>
+                <div class="mermaid-fullscreen-controls">
+                    <button class="mermaid-ctrl-btn" @click="mermaidZoom(-20)" title="缩小">➖</button>
+                    <span class="mermaid-zoom-display">{{ mermaidFullscreen.zoom }}%</span>
+                    <button class="mermaid-ctrl-btn" @click="mermaidZoom(20)" title="放大">➕</button>
+                    <div class="mermaid-ctrl-separator"></div>
+                    <button class="mermaid-ctrl-btn" @click="mermaidZoomReset" title="重置缩放">↺</button>
+                    <button class="mermaid-ctrl-btn" @click="mermaidZoomFit" title="适应窗口">⛶</button>
+                    <div class="mermaid-ctrl-separator"></div>
+                    <button class="mermaid-ctrl-btn" @click="downloadMermaidImage" title="下载图片">💾</button>
+                    <div class="mermaid-ctrl-separator"></div>
+                    <button class="mermaid-ctrl-btn close-btn" @click="closeMermaidFullscreen"
+                        title="关闭 (ESC)">✕</button>
+                </div>
+            </div>
+            <div class="mermaid-fullscreen-viewport" ref="mermaidViewport" @wheel.prevent="handleMermaidWheel"
+                @mousedown="startMermaidDrag" @mousemove="doMermaidDrag" @mouseup="endMermaidDrag"
+                @mouseleave="endMermaidDrag" :class="{ dragging: mermaidFullscreen.dragging }">
+                <div class="mermaid-fullscreen-content" ref="mermaidFullscreenContent"
+                    :class="{ 'no-transition': mermaidFullscreen.dragging }" :style="mermaidFullscreenTransform"
+                    v-html="mermaidFullscreen.svgHtml"></div>
+                <div class="mermaid-fullscreen-hint">滚轮缩放 · 拖拽平移 · ESC 关闭</div>
+            </div>
+        </div>
+
+        <!-- Toast -->
+        <div class="toast-container" v-if="toast.show">
+            <div class="toast" :class="toast.type">{{ toast.message }}</div>
+        </div>
+    </div>
+
+    <!-- 样式配置 -->
+    <script src="styles.js"></script>
+
+    <!-- 主应用 -->
+    <script src="app.js"></script>
+
+</body>
+
+</html>
